@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -262,6 +263,40 @@ class RideEndpointsTest extends TestCase
             ->assertJsonPath('data.0.location.name', $location->name)
             ->assertJsonPath('meta.total', 1)
             ->assertJsonMissing(['name' => 'Other Ride']);
+    }
+
+    public function test_ride_list_query_only_selects_fields_needed_by_the_list(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        Ride::factory()->create([
+            'user_id' => $user->id,
+            'location_id' => $location->id,
+            'route_data' => [
+                ['latitude' => 40.1, 'longitude' => -79.1],
+            ],
+        ]);
+
+        DB::enableQueryLog();
+
+        $this->actingAs($user)->getJson('/api/rides')->assertOk();
+
+        $rideQuery = collect(DB::getQueryLog())->first(
+            fn (array $query): bool => preg_match('/^select (?!count\\().* from ["`]rides["`]/i', $query['query']) === 1,
+        );
+
+        $this->assertNotNull($rideQuery);
+
+        $sql = str_replace(['"', '`'], '', $rideQuery['query']);
+
+        $this->assertStringContainsString(
+            'select id, location_id, name, datetime, distance, total_time from rides',
+            $sql,
+        );
+        $this->assertStringNotContainsString('route_data', $sql);
+        $this->assertStringNotContainsString('rides.*', $sql);
     }
 
     public function test_user_can_filter_rides_by_owned_location_and_date_range(): void
