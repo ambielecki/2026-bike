@@ -22,6 +22,14 @@ class RideController extends Controller
         $perPage = (int) ($validated['per_page'] ?? 10);
 
         $query = Ride::query()
+            ->select([
+                'id',
+                'location_id',
+                'name',
+                'datetime',
+                'distance',
+                'total_time',
+            ])
             ->with([
                 'location:id,name,system_key,map_provider',
             ])
